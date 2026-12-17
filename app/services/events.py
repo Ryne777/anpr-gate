@@ -76,3 +76,20 @@ class EventService:
         ).limit(limit)
         with self._session_factory() as session:
             return list(session.scalars(stmt))
+
+    def cleanup(self, now: datetime, retention_days: int) -> int:
+        cutoff = now - timedelta(days=retention_days)
+        with self._session_factory() as session:
+            events = list(
+                session.scalars(
+                    select(Event).where(Event.created_at < cutoff)
+                )
+            )
+            for event in events:
+                if self._photos_dir is not None and event.photo_path:
+                    (self._photos_dir / event.photo_path).unlink(
+                        missing_ok=True
+                    )
+                session.delete(event)
+            session.commit()
+            return len(events)

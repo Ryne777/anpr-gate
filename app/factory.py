@@ -1,4 +1,7 @@
-from contextlib import asynccontextmanager
+import asyncio
+import logging
+from contextlib import asynccontextmanager, suppress
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -18,6 +21,18 @@ from app.services.permits import PermitService
 from app.web.routes import web_router
 
 _APP_DIR = Path(__file__).resolve().parent
+logger = logging.getLogger(__name__)
+
+
+async def _daily_cleanup(events: EventService, config: Config) -> None:
+    while True:
+        await asyncio.sleep(24 * 60 * 60)
+        try:
+            await asyncio.to_thread(
+                events.cleanup, datetime.now(), config.retention_days
+            )
+        except Exception:
+            logger.exception("Ошибка ежедневной очистки старых событий")
 
 
 def create_app(
@@ -35,6 +50,7 @@ def create_app(
         config.photos_dir.mkdir(parents=True, exist_ok=True)
         engine = create_db_engine(config)
         pipeline: AccessPipeline | None = None
+        cleanup_task: asyncio.Task[None] | None = None
         try:
             init_db(engine)
             session_factory = create_sessionmaker(engine)
@@ -42,6 +58,7 @@ def create_app(
             app.state.events = EventService(
                 session_factory, photos_dir=config.photos_dir
             )
+            app.state.events.cleanup(datetime.now(), config.retention_days)
             if (
                 source is not None
                 and recognizer is not None
@@ -58,8 +75,15 @@ def create_app(
                 )
                 app.state.pipeline = pipeline
                 pipeline.start()
+            cleanup_task = asyncio.create_task(
+                _daily_cleanup(app.state.events, config)
+            )
             yield
         finally:
+            if cleanup_task is not None:
+                cleanup_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await cleanup_task
             if pipeline is not None:
                 pipeline.stop()
             engine.dispose()
