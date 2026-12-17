@@ -1,3 +1,5 @@
+import time
+
 from fastapi.testclient import TestClient
 
 from app.factory import create_app
@@ -53,3 +55,27 @@ def test_manual_open_bypasses_active_cooldown_and_saves_photo(
     assert manual["plate_raw"] is None
     assert manual["confidence"] is None
     assert manual["reason"] is None
+
+
+def test_manual_open_survives_photo_save_failure(
+    client, fakes, monkeypatch
+):
+    fakes.camera.push()
+    deadline = time.monotonic() + 5.0
+    while client.app.state.pipeline.last_frame is None:
+        if time.monotonic() >= deadline:
+            raise AssertionError("Конвейер не получил кадр")
+        time.sleep(0.05)
+
+    def failing_save_photo(frame, photos_dir):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr("app.pipeline.save_photo", failing_save_photo)
+    r = client.post("/api/gate/open")
+    assert r.status_code == 200
+    assert r.json()["event_id"] > 0
+    assert len(fakes.gate.calls) == 1
+    event = client.get("/api/events").json()[0]
+    assert event["decision"] == "manual_open"
+    assert event["photo_path"] is None
+    assert event["gate_ok"] is True

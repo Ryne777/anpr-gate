@@ -58,7 +58,14 @@ def create_app(
             app.state.events = EventService(
                 session_factory, photos_dir=config.photos_dir
             )
-            app.state.events.cleanup(datetime.now(), config.retention_days)
+            try:
+                app.state.events.cleanup(
+                    datetime.now(), config.retention_days
+                )
+            except Exception:
+                logger.exception(
+                    "Ошибка очистки старых событий при старте"
+                )
             if (
                 source is not None
                 and recognizer is not None

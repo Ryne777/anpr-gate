@@ -116,11 +116,16 @@ class AccessPipeline:
 
     def _run(self) -> None:
         while not self._stop.is_set():
-            frame = self._source.read()
-            if frame is None:
-                time.sleep(0.05)
+            try:
+                frame = self._source.read()
+                if frame is None:
+                    time.sleep(0.05)
+                    continue
+                reads = self._recognizer.read(frame)
+            except Exception:
+                logger.exception("Ошибка чтения кадра или распознавания")
+                self._stop.wait(0.2)
                 continue
-            reads = self._recognizer.read(frame)
             self.last_frame = frame
             self.last_reads = list(reads)
             candidate = self._aggregator.add(reads, time.monotonic())
@@ -141,7 +146,11 @@ class AccessPipeline:
             return
         self._last_decision[plate] = now
 
-        photo_path = save_photo(frame, self._photos_dir)
+        try:
+            photo_path = save_photo(frame, self._photos_dir)
+        except Exception:
+            logger.exception("Не удалось сохранить фото события")
+            photo_path = None
 
         if candidate.confidence < self._config.confidence_threshold:
             self._events.create(
@@ -201,9 +210,12 @@ class AccessPipeline:
             result = GateResult(False, str(exc))
 
         frame = self.last_frame
-        photo_path = (
-            save_photo(frame, self._photos_dir) if frame is not None else None
-        )
+        photo_path: str | None = None
+        if frame is not None:
+            try:
+                photo_path = save_photo(frame, self._photos_dir)
+            except Exception:
+                logger.exception("Не удалось сохранить фото ручного открытия")
         return self._events.create(
             decision="manual_open",
             plate_raw=None,

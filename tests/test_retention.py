@@ -69,3 +69,19 @@ def test_startup_cleanup_removes_expired_events_and_photo(config, make_app):
         assert response.status_code == 200
         assert client.get("/api/events").json() == []
         assert not old_photo.exists()
+
+
+def test_startup_cleanup_failure_does_not_abort_boot(
+    config, make_app, monkeypatch
+):
+    def failing_cleanup(self, now, retention_days):
+        raise RuntimeError("locked photo")
+
+    monkeypatch.setattr(EventService, "cleanup", failing_cleanup)
+    with TestClient(make_app(config)) as client:
+        response = client.post(
+            "/api/login", json={"password": "secret"}
+        )
+        assert response.status_code == 200
+        assert client.get("/api/health").status_code == 200
+        assert client.get("/api/events").status_code == 200

@@ -106,3 +106,70 @@ def test_gate_exception_recorded_and_system_survives(config, fakes, make_app):
 def test_no_frames_no_events(client, fakes):
     time.sleep(0.2)
     assert client.get("/api/events").json() == []
+
+def test_pipeline_recovers_after_recognizer_exception(
+    config, fakes, make_app
+):
+    original_read = fakes.recognizer.read
+    calls = {"count": 0}
+
+    def flaky_read(frame):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise RuntimeError("model download failed")
+        return original_read(frame)
+
+    fakes.recognizer.read = flaky_read
+    with TestClient(make_app(config)) as client:
+        client.post("/api/login", json={"password": "secret"})
+        client.post("/api/permits", json={"plate": "A123BC77"})
+        fakes.recognizer.plate = "A123BC77"
+        fakes.recognizer.confidence = 0.9
+        for _ in range(6):
+            fakes.camera.push()
+        event = wait_for_events(client)[0]
+        assert event["decision"] == "opened"
+        assert len(fakes.gate.calls) == 1
+        assert client.app.state.pipeline.running is True
+
+def test_pipeline_recovers_after_camera_exception(config, fakes, make_app):
+    original_read = fakes.camera.read
+    calls = {"count": 0}
+
+    def flaky_read():
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise RuntimeError("camera read failed")
+        return original_read()
+
+    fakes.camera.read = flaky_read
+    with TestClient(make_app(config)) as client:
+        client.post("/api/login", json={"password": "secret"})
+        client.post("/api/permits", json={"plate": "A123BC77"})
+        fakes.recognizer.plate = "A123BC77"
+        fakes.recognizer.confidence = 0.9
+        for _ in range(5):
+            fakes.camera.push()
+        event = wait_for_events(client)[0]
+        assert event["decision"] == "opened"
+        assert len(fakes.gate.calls) == 1
+        assert client.app.state.pipeline.running is True
+
+def test_pipeline_event_survives_photo_save_failure(
+    config, fakes, make_app, monkeypatch
+):
+    def failing_save_photo(frame, photos_dir):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr("app.pipeline.save_photo", failing_save_photo)
+    with TestClient(make_app(config)) as client:
+        client.post("/api/login", json={"password": "secret"})
+        client.post("/api/permits", json={"plate": "A123BC77"})
+        fakes.recognizer.plate = "A123BC77"
+        fakes.recognizer.confidence = 0.9
+        for _ in range(5):
+            fakes.camera.push()
+        event = wait_for_events(client)[0]
+        assert event["decision"] == "opened"
+        assert event["photo_path"] is None
+        assert len(fakes.gate.calls) == 1
