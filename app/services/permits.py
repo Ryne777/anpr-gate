@@ -1,4 +1,7 @@
-from datetime import date
+import csv
+import io
+from dataclasses import dataclass, field
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -17,6 +20,35 @@ class PermitNotFound(Exception):
 
 class InvalidPermitRange(ValueError):
     pass
+
+
+@dataclass
+class CsvRowError:
+    line: int
+    message: str
+
+
+@dataclass
+class ImportReport:
+    added: int = 0
+    duplicates: int = 0
+    errors: list[CsvRowError] = field(default_factory=list)
+
+
+_HEADER_FIRST_CELLS = {"номер", "plate", "number"}
+
+
+def _parse_csv_date(value: str) -> date | None:
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        pass
+    try:
+        return datetime.strptime(value, "%d.%m.%Y").date()
+    except ValueError:
+        raise ValueError(f"Некорректная дата: {value}") from None
 
 
 class PermitService:
@@ -130,3 +162,53 @@ class PermitService:
         ) and (
             permit.valid_until is None or on_date <= permit.valid_until
         )
+
+    def import_csv(self, data: bytes) -> ImportReport:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = data.decode("cp1251")
+
+        report = ImportReport()
+        reader = csv.reader(io.StringIO(text, newline=""))
+        header_checked = False
+        for row in reader:
+            line = reader.line_num
+            if not row or (len(row) == 1 and not row[0].strip()):
+                continue
+            if not header_checked:
+                header_checked = True
+                if row[0].strip().lower() in _HEADER_FIRST_CELLS:
+                    continue
+
+            plate = row[0].strip() if len(row) > 0 else ""
+            raw_from = row[1].strip() if len(row) > 1 else ""
+            raw_until = row[2].strip() if len(row) > 2 else ""
+            note = row[3].strip() if len(row) > 3 else ""
+
+            if not normalize_plate(plate):
+                report.errors.append(CsvRowError(line, "Пустой номер"))
+                continue
+
+            try:
+                valid_from = _parse_csv_date(raw_from)
+                valid_until = _parse_csv_date(raw_until)
+            except ValueError as exc:
+                report.errors.append(CsvRowError(line, str(exc)))
+                continue
+
+            try:
+                self.create(
+                    plate,
+                    valid_from=valid_from,
+                    valid_until=valid_until,
+                    note=note or None,
+                )
+            except DuplicatePermit:
+                report.duplicates += 1
+            except InvalidPermitRange as exc:
+                report.errors.append(CsvRowError(line, str(exc)))
+            else:
+                report.added += 1
+
+        return report

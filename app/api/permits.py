@@ -1,6 +1,14 @@
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
 from pydantic import BaseModel, ConfigDict
 
 from app.auth import require_operator
@@ -42,6 +50,17 @@ class PermitOut(BaseModel):
     created_at: datetime
 
 
+class ImportRowErrorOut(BaseModel):
+    line: int
+    message: str
+
+
+class ImportReportOut(BaseModel):
+    added: int
+    duplicates: int
+    errors: list[ImportRowErrorOut]
+
+
 def _get_service(request: Request) -> PermitService:
     return request.app.state.permits
 
@@ -71,6 +90,22 @@ def create_permit(
         )
     except InvalidPermitRange as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@permits_router.post("/import", response_model=ImportReportOut)
+def import_permits(
+    file: UploadFile = File(...),
+    service: PermitService = Depends(_get_service),
+) -> ImportReportOut:
+    report = service.import_csv(file.file.read())
+    return ImportReportOut(
+        added=report.added,
+        duplicates=report.duplicates,
+        errors=[
+            ImportRowErrorOut(line=error.line, message=error.message)
+            for error in report.errors
+        ],
+    )
 
 
 @permits_router.patch("/{permit_id}", response_model=PermitOut)
