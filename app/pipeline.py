@@ -15,6 +15,7 @@ from app.interfaces import (
     PlateRead,
     PlateRecognizer,
 )
+from app.models import Event
 from app.normalization import normalize_plate
 from app.photos import save_photo
 from app.services.events import EventService
@@ -184,6 +185,28 @@ class AccessPipeline:
             plate_normalized=plate,
             confidence=candidate.confidence,
             permit_id=permit.id,
+            photo_path=photo_path,
+            gate_ok=result.ok,
+            gate_detail=result.detail,
+        )
+
+    def manual_open(self) -> Event:
+        try:
+            result = self._gate.open()
+        except Exception as exc:
+            result = GateResult(False, str(exc))
+
+        frame = self.last_frame
+        photo_path = (
+            save_photo(frame, self._photos_dir) if frame is not None else None
+        )
+        return self._events.create(
+            decision="manual_open",
+            plate_raw=None,
+            plate_normalized=None,
+            confidence=None,
+            reason=None,
+            permit_id=None,
             photo_path=photo_path,
             gate_ok=result.ok,
             gate_detail=result.detail,

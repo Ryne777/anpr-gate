@@ -5,6 +5,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.auth import auth_router
 from app.api.events import events_router, photos_router
+from app.api.gate import gate_router
 from app.api.permits import permits_router
 from app.api.status import status_router
 from app.config import Config
@@ -80,5 +81,6 @@ def create_app(
     app.include_router(events_router)
     app.include_router(photos_router)
     app.include_router(status_router)
+    app.include_router(gate_router)
 
     return app
