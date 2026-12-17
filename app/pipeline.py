@@ -1,8 +1,26 @@
+import logging
+import threading
+import time
 from collections import deque
 from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
 
-from app.interfaces import PlateRead
+from app.config import Config
+from app.interfaces import (
+    Frame,
+    FrameSource,
+    GateDriver,
+    GateResult,
+    PlateRead,
+    PlateRecognizer,
+)
 from app.normalization import normalize_plate
+from app.photos import save_photo
+from app.services.events import EventService
+from app.services.permits import PermitService
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -42,3 +60,131 @@ class Aggregator:
             self._last_emit[plate] = now
             return Candidate(plate, best[2], best[3])
         return None
+
+
+class AccessPipeline:
+    def __init__(
+        self,
+        source: FrameSource,
+        recognizer: PlateRecognizer,
+        gate: GateDriver,
+        permits: PermitService,
+        events: EventService,
+        photos_dir: Path,
+        config: Config,
+    ) -> None:
+        self._source = source
+        self._recognizer = recognizer
+        self._gate = gate
+        self._permits = permits
+        self._events = events
+        self._photos_dir = photos_dir
+        self._config = config
+        self._aggregator = Aggregator(
+            config.aggregation_window_seconds, config.aggregation_min_reads
+        )
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._last_decision: dict[str, float] = {}
+        self.last_frame: Frame | None = None
+        self.last_reads: list[PlateRead] = []
+
+    @property
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def start(self) -> None:
+        if self.running:
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(
+            target=self._run, name="access-pipeline", daemon=True
+        )
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout=2.0)
+        self._thread = None
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            frame = self._source.read()
+            if frame is None:
+                time.sleep(0.05)
+                continue
+            reads = self._recognizer.read(frame)
+            self.last_frame = frame
+            self.last_reads = list(reads)
+            candidate = self._aggregator.add(reads, time.monotonic())
+            if candidate is not None:
+                try:
+                    self._decide(candidate, frame)
+                except Exception:
+                    logger.exception(
+                        "Ошибка обработки решения для номера %s",
+                        candidate.plate_normalized,
+                    )
+
+    def _decide(self, candidate: Candidate, frame: Frame) -> None:
+        now = time.monotonic()
+        plate = candidate.plate_normalized
+        last = self._last_decision.get(plate)
+        if last is not None and now - last < self._config.cooldown_seconds:
+            return
+        self._last_decision[plate] = now
+
+        photo_path = save_photo(frame, self._photos_dir)
+
+        if candidate.confidence < self._config.confidence_threshold:
+            self._events.create(
+                decision="denied",
+                reason="low_confidence",
+                plate_raw=candidate.plate_raw,
+                plate_normalized=plate,
+                confidence=candidate.confidence,
+                photo_path=photo_path,
+            )
+            return
+
+        permit = self._permits.get_by_plate(plate)
+        if permit is None:
+            self._events.create(
+                decision="denied",
+                reason="not_found",
+                plate_raw=candidate.plate_raw,
+                plate_normalized=plate,
+                confidence=candidate.confidence,
+                photo_path=photo_path,
+            )
+            return
+
+        if not self._permits.is_active(permit, date.today()):
+            self._events.create(
+                decision="denied",
+                reason="expired",
+                plate_raw=candidate.plate_raw,
+                plate_normalized=plate,
+                confidence=candidate.confidence,
+                permit_id=permit.id,
+                photo_path=photo_path,
+            )
+            return
+
+        try:
+            result = self._gate.open()
+        except Exception as exc:
+            result = GateResult(False, str(exc))
+
+        self._events.create(
+            decision="opened",
+            plate_raw=candidate.plate_raw,
+            plate_normalized=plate,
+            confidence=candidate.confidence,
+            permit_id=permit.id,
+            photo_path=photo_path,
+            gate_ok=result.ok,
+            gate_detail=result.detail,
+        )

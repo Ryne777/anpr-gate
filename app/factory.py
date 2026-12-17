@@ -6,8 +6,10 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.api.auth import auth_router
 from app.api.events import events_router, photos_router
 from app.api.permits import permits_router
+from app.api.status import status_router
 from app.config import Config
 from app.db import create_db_engine, create_sessionmaker, init_db
+from app.pipeline import AccessPipeline
 from app.services.events import EventService
 from app.services.permits import PermitService
 
@@ -26,15 +28,34 @@ def create_app(
         config.db_path.parent.mkdir(parents=True, exist_ok=True)
         config.photos_dir.mkdir(parents=True, exist_ok=True)
         engine = create_db_engine(config)
-        init_db(engine)
-        session_factory = create_sessionmaker(engine)
-        app.state.permits = PermitService(session_factory)
-        app.state.events = EventService(
-            session_factory, photos_dir=config.photos_dir
-        )
+        pipeline: AccessPipeline | None = None
         try:
+            init_db(engine)
+            session_factory = create_sessionmaker(engine)
+            app.state.permits = PermitService(session_factory)
+            app.state.events = EventService(
+                session_factory, photos_dir=config.photos_dir
+            )
+            if (
+                source is not None
+                and recognizer is not None
+                and gate is not None
+            ):
+                pipeline = AccessPipeline(
+                    source,
+                    recognizer,
+                    gate,
+                    app.state.permits,
+                    app.state.events,
+                    config.photos_dir,
+                    config,
+                )
+                app.state.pipeline = pipeline
+                pipeline.start()
             yield
         finally:
+            if pipeline is not None:
+                pipeline.stop()
             engine.dispose()
 
     app = FastAPI(lifespan=lifespan)
@@ -58,5 +79,6 @@ def create_app(
     app.include_router(permits_router)
     app.include_router(events_router)
     app.include_router(photos_router)
+    app.include_router(status_router)
 
     return app
