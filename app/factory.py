@@ -4,9 +4,11 @@ from fastapi import FastAPI
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.auth import auth_router
+from app.api.events import events_router, photos_router
 from app.api.permits import permits_router
 from app.config import Config
 from app.db import create_db_engine, create_sessionmaker, init_db
+from app.services.events import EventService
 from app.services.permits import PermitService
 
 
@@ -27,6 +29,9 @@ def create_app(
         init_db(engine)
         session_factory = create_sessionmaker(engine)
         app.state.permits = PermitService(session_factory)
+        app.state.events = EventService(
+            session_factory, photos_dir=config.photos_dir
+        )
         try:
             yield
         finally:
@@ -51,5 +56,7 @@ def create_app(
 
     app.include_router(auth_router)
     app.include_router(permits_router)
+    app.include_router(events_router)
+    app.include_router(photos_router)
 
     return app
