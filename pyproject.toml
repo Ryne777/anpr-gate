@@ -13,6 +13,7 @@ dependencies = [
     "opencv-python",
     "itsdangerous",
     "numpy",
+    "fast-alpr[onnx]>=0.4.0",
 ]
 
 [dependency-groups]
