@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.auth import auth_router
@@ -13,6 +15,9 @@ from app.db import create_db_engine, create_sessionmaker, init_db
 from app.pipeline import AccessPipeline
 from app.services.events import EventService
 from app.services.permits import PermitService
+from app.web.routes import web_router
+
+_APP_DIR = Path(__file__).resolve().parent
 
 
 def create_app(
@@ -72,6 +77,10 @@ def create_app(
         https_only=False,
     )
 
+    app.mount(
+        "/static", StaticFiles(directory=_APP_DIR / "static"), name="static"
+    )
+
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
@@ -82,5 +91,6 @@ def create_app(
     app.include_router(photos_router)
     app.include_router(status_router)
     app.include_router(gate_router)
+    app.include_router(web_router)
 
     return app

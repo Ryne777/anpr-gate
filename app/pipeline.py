@@ -2,9 +2,13 @@ import logging
 import threading
 import time
 from collections import deque
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+
+import cv2
+import numpy as np
 
 from app.config import Config
 from app.interfaces import (
@@ -211,3 +215,58 @@ class AccessPipeline:
             gate_ok=result.ok,
             gate_detail=result.detail,
         )
+
+
+def build_mjpeg_stream(
+    pipeline: AccessPipeline, max_frames: int | None = None
+) -> Iterator[bytes]:
+    yielded = 0
+    while max_frames is None or yielded < max_frames:
+        if yielded:
+            time.sleep(0.1)
+
+        frame = pipeline.last_frame
+        if frame is not None:
+            image = frame.image.copy()
+            for read in list(pipeline.last_reads):
+                if read.bbox is None:
+                    continue
+                x1, y1, x2, y2 = read.bbox
+                cv2.rectangle(image, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                label = normalize_plate(read.text)
+                text_y = max(y1 - 8, 12)
+                cv2.putText(
+                    image,
+                    label,
+                    (x1, text_y),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.6,
+                    (0, 255, 0),
+                    2,
+                    cv2.LINE_AA,
+                )
+        else:
+            image = np.full((360, 640, 3), 128, np.uint8)
+            cv2.putText(
+                image,
+                "NO SIGNAL",
+                (200, 190),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                1.2,
+                (255, 255, 255),
+                2,
+                cv2.LINE_AA,
+            )
+
+        ok, buffer = cv2.imencode(
+            ".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 80]
+        )
+        if not ok:
+            raise RuntimeError("Не удалось закодировать кадр в JPEG")
+        yield (
+            b"--frame\r\n"
+            b"Content-Type: image/jpeg\r\n\r\n"
+            + buffer.tobytes()
+            + b"\r\n"
+        )
+        yielded += 1

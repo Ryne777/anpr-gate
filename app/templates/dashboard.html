@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Пульт{% endblock %}
+{% block content %}
+<h1>Пульт</h1>
+<section class="card">
+  <img id="stream" src="/stream" alt="Поток с камеры">
+  <div class="actions">
+    <button id="manual-open" type="button">Открыть вручную</button>
+    <span id="manual-open-status" role="status"></span>
+  </div>
+</section>
+<section class="card">
+  <h2>События</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Время</th>
+        <th>Номер</th>
+        <th>Решение</th>
+        <th>Причина</th>
+        <th>Фото</th>
+      </tr>
+    </thead>
+    <tbody id="events-body"></tbody>
+  </table>
+</section>
+{% endblock %}

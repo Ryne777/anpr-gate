@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Контроль въезда{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body data-page="{{ page }}">
+  <header class="topbar">
+    <span class="brand">Контроль въезда</span>
+    {% if logged_in %}
+    <nav class="nav">
+      <a href="/">Пульт</a>
+      <a href="/permits">Пропуска</a>
+    </nav>
+    <button id="logout" type="button" class="secondary">Выйти</button>
+    {% endif %}
+  </header>
+  <main class="content">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Пропуска{% endblock %}
+{% block content %}
+<h1>Пропуска</h1>
+<section class="card">
+  <h2>Добавить пропуск</h2>
+  <form id="permit-form" class="permit-form">
+    <label>Номер
+      <input type="text" name="plate" required>
+    </label>
+    <label>С
+      <input type="date" name="valid_from">
+    </label>
+    <label>По
+      <input type="date" name="valid_until">
+    </label>
+    <label>Примечание
+      <input type="text" name="note">
+    </label>
+    <button type="submit">Добавить</button>
+  </form>
+  <p id="permit-status" class="status" role="status"></p>
+</section>
+<section class="card">
+  <h2>Импорт CSV</h2>
+  <form id="import-form">
+    <input id="import-file" type="file" name="file" accept=".csv,text/csv">
+    <button type="submit">Импортировать CSV</button>
+  </form>
+  <div id="import-report" class="status" role="status"></div>
+</section>
+<section class="card">
+  <h2>Белый список</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Номер</th>
+        <th>С</th>
+        <th>По</th>
+        <th>Примечание</th>
+        <th>Действия</th>
+      </tr>
+    </thead>
+    <tbody id="permits-body"></tbody>
+  </table>
+</section>
+{% endblock %}

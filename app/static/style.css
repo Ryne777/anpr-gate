@@ -1,0 +1,198 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: #f4f5f7;
+  color: #1f2328;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1.5rem;
+  background: #1f2937;
+  color: #ffffff;
+}
+
+.brand {
+  font-weight: 600;
+}
+
+.nav {
+  display: flex;
+  gap: 1rem;
+}
+
+.nav a {
+  color: #d1d5db;
+  text-decoration: none;
+}
+
+.nav a:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+.topbar #logout {
+  margin-left: auto;
+}
+
+.content {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+h1 {
+  font-size: 1.5rem;
+  margin: 0 0 1rem;
+}
+
+h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.75rem;
+}
+
+.card {
+  background: #ffffff;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.card img {
+  display: block;
+  width: 100%;
+  max-width: 960px;
+  background: #000000;
+  border-radius: 4px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+
+button {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid #1f6feb;
+  border-radius: 4px;
+  background: #1f6feb;
+  color: #ffffff;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: #1a5fce;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+button.secondary {
+  border-color: #6b7280;
+  background: #6b7280;
+}
+
+button.secondary:hover:not(:disabled) {
+  background: #4b5563;
+}
+
+button.danger {
+  border-color: #cf222e;
+  background: #cf222e;
+}
+
+button.danger:hover:not(:disabled) {
+  background: #a40e26;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+th,
+td {
+  border: 1px solid #d0d7de;
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: #f6f8fa;
+}
+
+tbody tr:nth-child(even) {
+  background: #fafbfc;
+}
+
+td.actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.permit-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+input {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  font: inherit;
+}
+
+.login {
+  max-width: 360px;
+  margin: 2rem auto;
+}
+
+.login form {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.login label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.error {
+  color: #cf222e;
+  margin: 0;
+}
+
+.status {
+  margin: 0.5rem 0 0;
+  color: #1f2328;
+}
+
+.status ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  color: #cf222e;
+}
