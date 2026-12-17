@@ -1,8 +1,13 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.auth import auth_router
+from app.api.permits import permits_router
 from app.config import Config
+from app.db import create_db_engine, create_sessionmaker, init_db
+from app.services.permits import PermitService
 
 
 def create_app(
@@ -12,8 +17,22 @@ def create_app(
     recognizer=None,
     gate=None,
 ) -> FastAPI:
-    app = FastAPI()
     config = config or Config()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        config.db_path.parent.mkdir(parents=True, exist_ok=True)
+        config.photos_dir.mkdir(parents=True, exist_ok=True)
+        engine = create_db_engine(config)
+        init_db(engine)
+        session_factory = create_sessionmaker(engine)
+        app.state.permits = PermitService(session_factory)
+        try:
+            yield
+        finally:
+            engine.dispose()
+
+    app = FastAPI(lifespan=lifespan)
     app.state.config = config
     app.state.source = source
     app.state.recognizer = recognizer
@@ -31,5 +50,6 @@ def create_app(
         return {"status": "ok"}
 
     app.include_router(auth_router)
+    app.include_router(permits_router)
 
     return app
