@@ -1,4 +1,5 @@
-import queue, time
+import queue
+import time
 import numpy as np
 from app.interfaces import Frame, GateResult, PlateRead
 

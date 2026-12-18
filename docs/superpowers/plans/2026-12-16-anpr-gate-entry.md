@@ -1,5 +1,7 @@
 # Приложение контроля въезда с распознаванием номеров — план реализации
 
+> **Статус:** выполнен (14 задач + финальная правка `a344bf4`; 83 теста проходят). План сохранён как история реализации.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Рабочий прототип локального веб-приложения, которое распознаёт номер машины с USB-камеры, проверяет **пропуск** и подаёт команду mock-**шлагбауму**, ведя **журнал событий** с фото.

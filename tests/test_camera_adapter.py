@@ -1,4 +1,5 @@
-import cv2, numpy as np
+import cv2
+import numpy as np
 from app.adapters.camera_opencv import OpenCVCamera
 
 class FakeCapture:
